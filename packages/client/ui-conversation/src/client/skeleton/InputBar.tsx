@@ -317,7 +317,12 @@ export const InputBar = memo(function InputBar({
   // restores the previous selection, so no reveal is needed: the caret has
   // not moved, and the next keystroke gets the browser's native one.
   const keepFocus = (e: MouseEvent<HTMLButtonElement>): void => {
-    keepDraftFocus(e, editor)
+    e.preventDefault()
+    // On mobile, focusing the contenteditable editor opens the soft keyboard.
+    // Give the keyboard position to the composer card instead so a toolbar
+    // press (plus, stop, send) does not raise it.
+    if (mobile && cardRef.current !== null) focusWithoutRing(cardRef.current, { preventScroll: true })
+    else keepDraftFocus(e, editor)
   }
 
   const onCardMouseDown = (e: MouseEvent<HTMLDivElement>): void => {
@@ -341,7 +346,10 @@ export const InputBar = memo(function InputBar({
     // before the launcher opens it: activating the button from the keyboard
     // leaves focus on the button, and restoring it afterwards would re-track an
     // empty draft and close the menu again.
-    if (editor !== null) focusDraftEditor(editor, revealSelection)
+    if (editor !== null) {
+      if (mobile && cardRef.current !== null) focusWithoutRing(cardRef.current, { preventScroll: true })
+      else focusDraftEditor(editor, revealSelection)
+    }
     toggleCommandMenu?.(keyboard.caretSpan())
   }
 
