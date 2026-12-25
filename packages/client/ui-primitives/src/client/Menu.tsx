@@ -11,6 +11,7 @@ import { usePointerGrace } from './pointer-grace.ts'
 import { isBehindModal } from './useModalLayer.ts'
 import { observeComposition } from './keyboard-composition.ts'
 import { focusWithoutRing } from './focus.ts'
+import { needsAnchorFallback, anchorPopup } from './anchor-compat.ts'
 import { touchModality } from './input-modality.ts'
 import { MenuSurface } from './MenuSurface.tsx'
 import { SearchField } from './SearchField.tsx'
@@ -372,6 +373,16 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
     check()
     return () => { observer.disconnect() }
   }, [open, portal, exiting, anchorRef, externalAnchor, returnFocus])
+
+  // iOS anchor-positioning fallback: place the portaled popup with JS geometry
+  // when the browser does not support CSS Anchor Positioning. See anchor-compat.ts.
+  useLayoutEffect(() => {
+    if (!open || !portal || !positioned || !needsAnchorFallback()) return
+    const popup = listRef.current
+    const anchor = anchorRef?.current ?? rootRef.current
+    if (popup === null || anchor === null) return
+    return anchorPopup(popup, anchor, { side, align })
+  }, [open, portal, positioned, side, align, anchorRef, rootRef])
   const { arm: armClose, cancel: cancelClose } = usePointerGrace(onClose)
 
   // Opening remembers where the keyboard was, so closing can hand it back to
