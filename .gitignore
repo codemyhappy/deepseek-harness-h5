@@ -43,6 +43,8 @@ apps/cli/docs/
 .dsh-build/
 .dsh-report/
 .dsh-dev/
+# Local dev launcher; keeps --trusted-host public IP out of the repo.
+/dev-start.ps1
 .ui-review/
 .playwright-mcp/
 .orig
