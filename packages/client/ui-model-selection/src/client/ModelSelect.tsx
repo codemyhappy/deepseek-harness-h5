@@ -4,7 +4,7 @@
  * in a toast and offer catalog retries inside the menu.
  * @see [Model and effort](../../README.md#model-and-effort)
  */
-import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MenuGroup, MenuSurface, observeStickyMenuGroups, needsAnchorFallback, anchorPopup } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type ChangeEvent, type CSSProperties, type KeyboardEvent, type FocusEvent,
@@ -219,6 +219,18 @@ export function ModelSelect(
       itemRefs.current[activeModelIndex]?.scrollIntoView({ block: 'nearest' })
     }
   }, [open, pane, activeModelIndex, visibleModels])
+
+  // iOS Safari without CSS Anchor Positioning drops `.menu`'s `position-area`, so the
+  // portaled popup has no coordinates and lands off-screen or half-clipped. Place it
+  // above the trigger with the shared JS fallback. See anchor-compat.ts.
+  useLayoutEffect(() => {
+    if (!open || !needsAnchorFallback()) return
+    const popup = menuRef.current
+    const anchor = triggerRef.current
+    if (popup === null || anchor === null) return
+    popup.style.margin = '0'
+    return anchorPopup(popup, anchor, { side: 'top', align: 'end' })
+  }, [open])
 
   const changeQuery = useCallback((next: string): void => {
     setQuery(next)

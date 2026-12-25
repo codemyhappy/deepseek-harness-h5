@@ -8,6 +8,16 @@ body,
   margin: 0;
 }
 
+/* iPhone notch / home-indicator safe area. `viewport-fit=cover` (index.html)
+   extends the page edge-to-edge, so the app re-insets itself by the real
+   safe-area insets. env() resolves to 0 on desktop and on iPhones without a
+   notch or home indicator, leaving those layouts unchanged. */
+#root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* Preserve authored text sizes when mobile browsers rotate or unfold. */
 html {
   -webkit-text-size-adjust: 100%;
