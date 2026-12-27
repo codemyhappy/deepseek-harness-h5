@@ -10,6 +10,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CENTER_MIN, clampWidth, computeColumns, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
+import { useLeftEdgeSwipe } from './edge-swipe.ts'
 import type { createLayoutStore } from './stores.ts'
 import css from './AppFrame.module.css'
 
@@ -183,6 +184,10 @@ export function AppFrame({
   const centeredSidebar = foldedLandscape && viewport >= SIDEBAR_DRAWER_BREAKPOINT
   const sidebarCollapsed = !sidebarOccupied || (narrow ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0)
   const drawerOpen = drawer && !sidebarCollapsed
+  // A touch reader may drag in from the start edge to pull the collapsed drawer
+  // open; the gesture is claimed only while the drawer is collapsed.
+  const openSidebar = useCallback(() => { actions.toggleSidebar() }, [actions])
+  useLeftEdgeSwipe(frameRef, drawer && !drawerOpen, openSidebar)
   // Entering drawer mode from a collapsed rail hides the backing immediately.
   const [sidebarTransition, setSidebarTransition] = useState({ drawer, collapsed: sidebarCollapsed, instant: true })
   if (sidebarTransition.drawer !== drawer || sidebarTransition.collapsed !== sidebarCollapsed) {
