@@ -185,9 +185,11 @@ export function AppFrame({
   const sidebarCollapsed = !sidebarOccupied || (narrow ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0)
   const drawerOpen = drawer && !sidebarCollapsed
   // A touch reader may drag in from the start edge to pull the collapsed drawer
-  // open; the gesture is claimed only while the drawer is collapsed.
+  // open; the gesture is claimed only while the drawer is collapsed. It stays
+  // out of the way while the right panel is drawn, so a right swipe there closes
+  // the right panel instead of also pulling the left drawer open.
   const openSidebar = useCallback(() => { actions.toggleSidebar() }, [actions])
-  useLeftEdgeSwipe(frameRef, drawer && !drawerOpen, openSidebar)
+  useLeftEdgeSwipe(frameRef, drawer && !drawerOpen && !layoutInfo.rightbarShown, openSidebar)
   // Entering drawer mode from a collapsed rail hides the backing immediately.
   const [sidebarTransition, setSidebarTransition] = useState({ drawer, collapsed: sidebarCollapsed, instant: true })
   if (sidebarTransition.drawer !== drawer || sidebarTransition.collapsed !== sidebarCollapsed) {
