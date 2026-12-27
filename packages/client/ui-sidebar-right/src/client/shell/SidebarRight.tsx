@@ -27,6 +27,7 @@ import type { TabOccurrence } from '../tab-domain.ts'
 import type { SidebarRightTabNavigation } from '../contract/slots.ts'
 import type { TabHookContext } from '../tab-info.ts'
 import { flashPane } from './flash.ts'
+import { useCoarsePointer, useSwipeCollapse, useSwipeCollapseListeners } from './swipe-collapse.ts'
 import css from './SidebarRight.module.css'
 
 /** The store share the seat receives. */
@@ -301,6 +302,34 @@ function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<H
   const { expanded } = surface.layout
   const types = panel.useTabTypes(value => value)
   const flash = panel.useFlash(value => value)
+  // A touch reader may drag the fullscreen panel back off the edge it slid in
+  // from; the coarse-pointer guard keeps a mouse-driven desktop untouched.
+  const coarse = useCoarsePointer()
+  const swipeable = fullscreen && expanded && panel.active && coarse
+  const collapse = useCallback(() => { actions.toggleExpanded(sessionId) }, [actions, sessionId])
+  // Set while a swipe is carrying the panel off the edge, so the collapse that
+  // follows leaves the panel at the slid-out position instead of snapping it
+  // back to rest (which would flash the content back into view before the
+  // stylesheet slides it away).
+  const swipeClosing = useRef(false)
+  const swipe = useSwipeCollapse(() => { swipeClosing.current = true; collapse() })
+  useSwipeCollapseListeners(panelRef, swipe, swipeable)
+  // On reopen, drop any leftover drag transform so the panel starts at rest.
+  // On a swipe close, keep the panel at the slid-out position; the stylesheet's
+  // collapse slide then takes it away without a jump back.
+  useEffect(() => {
+    const el = panelRef.current
+    if (el === null) return
+    if (expanded) {
+      el.style.transition = ''
+      el.style.transform = ''
+    } else if (swipeClosing.current) {
+      swipeClosing.current = false
+    } else {
+      el.style.transition = ''
+      el.style.transform = ''
+    }
+  }, [expanded])
   // Each request plays at most once, and only on screen: the request current
   // when the panel mounts, or one arriving while its Session is hidden, is
   // already past. Hiding the Session ends a glow in progress.
@@ -334,7 +363,10 @@ function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<H
       // Fullscreen is 1px wider than the viewport: the first column's divider,
       // which separates the panel from the conversation, sits past the window's
       // left edge where the frame clips it, and slides into view with the panel.
-      style={{ '--dsh-sidebar-right-panel-width': fullscreen ? 'calc(100vw + 1px)' : `${width}px` } as CSSProperties}
+      style={{
+        '--dsh-sidebar-right-panel-width': fullscreen ? 'calc(100vw + 1px)' : `${width}px`,
+        ...(swipeable ? { touchAction: 'pan-y' } : {}),
+      } as CSSProperties}
       data-sidebar-right-session={sessionId}
       data-sidebar-right-panel={fullscreen ? 'fullscreen' : 'push'}
       data-sidebar-right-open={expanded || undefined}

@@ -4,11 +4,11 @@
  * Renders nothing until a provider reports both pressure and a route
  * capacity. */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: the `contextPressure` / `contextBreakdown` projection key merges.
 import type {} from '@deepseek-ai/dsh-token-meter/client'
-import { Tooltip, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Tooltip, useDismissOnOutsidePointer, needsAnchorFallback, anchorPopup } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerBarProps } from '../contract/slots.ts'
 import { contextOccupancy } from '../context-occupancy.ts'
 import css from './ContextMeter.module.css'
@@ -70,6 +70,21 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
   useEffect(() => {
     if (!available && open) setOpen(false)
   }, [available, open])
+
+  // iOS anchor-positioning fallback: the breakdown panel is portaled and placed with
+  // CSS Anchor Positioning (position-anchor / position-area), which older iOS Safari
+  // drops, leaving the panel unpositioned below the viewport. Place it with JS geometry
+  // instead — the same approach Menu and ModelSelect use (anchor-compat.ts).
+  useLayoutEffect(() => {
+    if (!open || !available || !needsAnchorFallback()) return
+    const panel = panelRef.current
+    const anchor = rootRef.current
+    if (panel === null || anchor === null) return
+    // The CSS margin belongs to the anchor-positioning design; placePopup owns the
+    // trigger gap and the viewport clamp, so drop it to keep the JS placement exact.
+    panel.style.margin = '0'
+    return anchorPopup(panel, anchor, { side: 'top', align: 'end' })
+  }, [open, available])
 
   const closeOnEscape = useCallback((e: KeyboardEvent): void => {
     if (e.key === 'Escape') setOpen(false)

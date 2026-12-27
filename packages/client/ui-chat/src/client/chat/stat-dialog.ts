@@ -2,8 +2,8 @@
 // (TurnUsagePanel) and the composer-dock session stats pills (StatsPills.tsx);
 // the matching dialog surface skin lives in stat-dialog.module.css.
 
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
-import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useDismissOnOutsidePointer, needsAnchorFallback, anchorPopup } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Open state, refs, and CSS anchor identity for one stat dialog. */
 export interface StatDialogSeat {
@@ -50,6 +50,19 @@ export function useStatDialog(): StatDialogSeat {
       document.removeEventListener('click', onClick, true)
     }
   }, [open, setOpen])
+
+  // iOS anchor-positioning fallback: the portaled panel is placed with anchor()
+  // insets (stat-dialog.module.css), which older iOS Safari drops, leaving only
+  // the valid top/right declarations and sticking the panel to the screen's top
+  // corner. Place it above the trigger with JS geometry instead — the same
+  // approach Menu, ModelSelect, and ContextMeter use (anchor-compat.ts).
+  useLayoutEffect(() => {
+    if (!open || !needsAnchorFallback()) return
+    const panel = panelRef.current
+    const anchor = rootRef.current
+    if (panel === null || anchor === null) return
+    return anchorPopup(panel, anchor, { side: 'top', align: 'start' })
+  }, [open])
 
   return { open, setOpen, rootRef, panelRef, anchorName }
 }

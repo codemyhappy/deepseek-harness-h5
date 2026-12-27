@@ -117,6 +117,19 @@
   pointer-events: none;
 }
 
+/* A swipe release carries the panel off the edge with its own inline
+   transition; the exit animation then holds it there and fades it, so the
+   standard exit does not snap the panel back to rest, and its end still
+   unmounts the panel. Only a swipe close marks the panel. */
+.panel[data-swipe-closing][data-session-panel-motion='exit'] {
+  animation: dsh-session-panel-exit-swipe 200ms ease forwards;
+}
+
+@keyframes dsh-session-panel-exit-swipe {
+  from { opacity: 1; transform: translateX(100%); }
+  to { opacity: 0; transform: translateX(100%); }
+}
+
 /* Over the transcript the panel is narrower than docked, so it covers less of
    the transcript, and takes the prominent elevation. */
 .panel[data-session-panel='overlay'] {
