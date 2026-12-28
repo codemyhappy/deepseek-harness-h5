@@ -1,5 +1,5 @@
 /**
- * iOS keyboard viewport repair, with an opt-in diagnostics bar.
+ * iOS keyboard viewport repair, with an accumulating timestamped log.
  *
  * Safari can keep the page laid out for the open soft keyboard after an
  * input method dismisses it, leaving the percentage-sized shell short and a
@@ -9,9 +9,12 @@
  * An installed home-screen app (standalone) delivers the dismissal down a
  * different path — the focusout may never fire — so the repair also polls from
  * the moment an editable control takes focus, and it treats a restored visual
- * viewport as the dismissal signal even when the editor keeps focus. A fixed
- * bar shows the live viewport numbers so a remote reader can report what the
- * engine actually did: it appears automatically in the installed home-screen
+ * viewport as the dismissal signal even when the editor keeps focus.
+ *
+ * The reader cannot screenshot the instant of dismissal, so diagnostics
+ * accumulate a timestamped log instead: a sampler watches the viewport and
+ * appends a line whenever the measured state changes, and every repair is
+ * logged too. The log panel appears automatically in the installed home-screen
  * app (which cannot carry a query parameter) and on opt-in `?kbd=1` elsewhere.
  * @module @deepseek-ai/dsh-client-web/src/keyboard-viewport
  */
@@ -19,8 +22,21 @@
 /** Fraction of the screen height below which a keyboard-free page is stale. */
 const STALE_FRACTION = 0.72
 
-/** How many milliseconds after a blur the staleness check runs. */
+/** How many milliseconds between staleness checks. */
 const CHECK_DELAY_MS = 350
+
+/** How many milliseconds between log samples. */
+const SAMPLE_MS = 400
+
+/** How many log lines the panel keeps. */
+const MAX_LOG = 120
+
+/** Local wall-clock time with milliseconds, for log timestamps. */
+function clock(): string {
+  const d = new Date()
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
+}
 
 /** Whether the browser runs on an iOS device (iPhone, iPod touch, iPad). */
 function isIOS(): boolean {
@@ -49,43 +65,84 @@ function editing(): boolean {
     || (el as HTMLElement).isContentEditable === true
 }
 
+/** The viewport measurements a log line reports. */
+interface Sample {
+  readonly inner: number
+  readonly vv: number
+  readonly screen: number
+  readonly doc: number
+  readonly edit: boolean
+}
+
+/** Read the current viewport measurements. */
+function readSample(): Sample {
+  const vv = window.visualViewport
+  return {
+    inner: Math.round(window.innerHeight),
+    vv: vv === null || vv === undefined ? -1 : Math.round(vv.height),
+    screen: window.screen.height,
+    doc: document.documentElement.scrollHeight,
+    edit: editing(),
+  }
+}
+
+/** Render a sample as a compact log fragment. */
+function fmt(s: Sample): string {
+  return `inner=${String(s.inner)} vv=${String(s.vv)} scr=${String(s.screen)} doc=${String(s.doc)} edit=${s.edit ? 'y' : 'n'}`
+}
+
+/** Round to a coarse bucket so pixel jitter does not spam the log. */
+function bucket(n: number): number {
+  return Math.round(n / 16) * 16
+}
+
 /**
- * Install the dismissal repair and the optional diagnostics bar.
- * @returns removes the listeners and the bar.
+ * Install the dismissal repair and the optional accumulating log panel.
+ * @returns removes the listeners, the sampler, and the panel.
  */
 export function installKeyboardViewportRepair(): () => void {
   if (!isIOS()) return () => {}
-  // An installed home-screen app cannot carry a query parameter, so the
-  // diagnostics bar shows itself there automatically; a Safari reader opts in
-  // with `?kbd=1`.
+  // An installed home-screen app cannot carry a query parameter, so the log
+  // shows itself there automatically; a Safari reader opts in with `?kbd=1`.
   const diagnose = window.location.search.includes('kbd=1') || isStandalone()
-  let bar: HTMLDivElement | null = null
-  let lastRepair = 'none'
-  const render = (): void => {
-    if (bar === null) return
-    const vv = window.visualViewport
-    bar.textContent = [
-      `inner ${String(Math.round(window.innerHeight))}`,
-      `vv ${String(vv === null || vv === undefined ? -1 : Math.round(vv.height))}`,
-      `vvo ${String(vv === null || vv === undefined ? -1 : Math.round(vv.offsetTop))}`,
-      `screen ${String(window.screen.height)}`,
-      `doc ${String(document.documentElement.scrollHeight)}`,
-      `edit ${editing() ? 'y' : 'n'}`,
-      `sa ${isStandalone() ? 'y' : 'n'}`,
-      `repair ${lastRepair}`,
-    ].join(' · ')
+
+  // --- accumulating diagnostics log -------------------------------------
+  let panel: HTMLDivElement | null = null
+  let sampleTimer: number | undefined
+  let lastSig = ''
+  const push = (line: string): void => {
+    if (panel === null) return
+    const row = document.createElement('div')
+    row.textContent = `${clock()} ${line}`
+    panel.append(row)
+    while (panel.childElementCount > MAX_LOG) panel.removeChild(panel.firstElementChild as HTMLElement)
+    panel.scrollTop = panel.scrollHeight
+  }
+  // Append a line whenever the measured state changes, so the whole keyboard
+  // open → dismiss → settle sequence is captured without timing a screenshot.
+  const watch = (): void => {
+    const s = readSample()
+    const sig = `${s.edit ? 'e' : '-'}|${String(bucket(s.inner))}|${String(bucket(s.vv))}`
+    if (sig !== lastSig) {
+      lastSig = sig
+      push(`chg ${fmt(s)}`)
+    }
   }
   if (diagnose) {
-    bar = document.createElement('div')
-    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;'
-      + 'padding:4px 8px;background:#111c;color:#8f8;font:11px/1.4 monospace;'
-      + 'white-space:nowrap;overflow-x:auto;'
-    document.body.append(bar)
-    window.setInterval(render, 500)
-    render()
+    panel = document.createElement('div')
+    panel.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99999;'
+      + 'max-height:30vh;overflow-y:auto;padding:6px 8px;background:#0d1117f2;color:#7ee2a8;'
+      + 'font:11px/1.5 monospace;white-space:pre-wrap;'
+    document.body.append(panel)
+    push(`start sa=${isStandalone() ? 'y' : 'n'} screen=${String(window.screen.height)}`)
+    sampleTimer = window.setInterval(watch, SAMPLE_MS)
+    watch()
   }
+
+  // --- viewport repair ---------------------------------------------------
   const repair = (reason: string): void => {
-    lastRepair = reason
+    const s = readSample()
+    push(`fix ${reason} ${fmt(s)}`)
     const meta = document.querySelector('meta[name="viewport"]')
     if (meta !== null) {
       const base = (meta.getAttribute('content') ?? '').trim()
@@ -142,10 +199,11 @@ export function installKeyboardViewportRepair(): () => void {
   window.visualViewport?.addEventListener('resize', onResize)
   return () => {
     stopPoll()
+    if (sampleTimer !== undefined) window.clearInterval(sampleTimer)
     document.removeEventListener('focusin', onFocusIn)
     document.removeEventListener('focusout', onFocusOut)
     window.removeEventListener('resize', onResize)
     window.visualViewport?.removeEventListener('resize', onResize)
-    bar?.remove()
+    panel?.remove()
   }
 }
