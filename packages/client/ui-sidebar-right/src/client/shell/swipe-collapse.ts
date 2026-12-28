@@ -3,9 +3,11 @@
  *
  * On a phone the right sidebar presents fullscreen and slides in from the end
  * edge; a reader may drag it back out along the same edge to collapse it. The
- * gesture follows the finger while it is horizontal and right-dominant, springs
- * back below the threshold, and collapses the panel above it. A mouse never
- * produces these events, so a desktop reader is untouched.
+ * drag must begin near the start edge, so a right swipe in the middle of the
+ * panel belongs to its content and does not drag the panel. The gesture follows
+ * the finger while it is horizontal and right-dominant, springs back below the
+ * threshold, and collapses the panel above it. A mouse never produces these
+ * events, so a desktop reader is untouched.
  *
  * The handlers attach as native non-passive listeners rather than React props:
  * iOS Safari stops delivering touchmove once it decides the gesture is a
@@ -18,6 +20,9 @@ const CLOSE_THRESHOLD_PX = 80
 
 /** How much further horizontal than vertical the drag must stay to count. */
 const DOMINANCE = 1.2
+
+/** How close to the start edge a touch must begin to arm the gesture. */
+const EDGE_START_PX = 30
 
 /** Milliseconds the exit slide plays before the panel collapses. */
 const EXIT_MS = 200
@@ -84,9 +89,18 @@ export function useSwipeCollapse(onCollapse: () => void): SwipeCollapseHandlers 
       node.current = null
       return
     }
+    // Only a drag that begins near the start edge arms the gesture: a right
+    // swipe in the middle of the panel belongs to its content, not to the
+    // panel itself, and must not drag it off the edge.
+    const el = event.currentTarget as HTMLElement
+    if (start.clientX - el.getBoundingClientRect().left > EDGE_START_PX) {
+      dragging.current = false
+      node.current = null
+      return
+    }
     startX.current = start.clientX
     startY.current = start.clientY
-    node.current = event.currentTarget as HTMLElement
+    node.current = el
     // The drag moves the panel itself, so the entrance and exit animations
     // must not fight the inline transform.
     node.current.style.transition = 'none'
