@@ -9,9 +9,10 @@
  * An installed home-screen app (standalone) delivers the dismissal down a
  * different path — the focusout may never fire — so the repair also polls from
  * the moment an editable control takes focus, and it treats a restored visual
- * viewport as the dismissal signal even when the editor keeps focus. With
- * `?kbd=1` in the URL a fixed bar shows the live viewport numbers so a remote
- * reader can report what the engine actually did.
+ * viewport as the dismissal signal even when the editor keeps focus. A fixed
+ * bar shows the live viewport numbers so a remote reader can report what the
+ * engine actually did: it appears automatically in the installed home-screen
+ * app (which cannot carry a query parameter) and on opt-in `?kbd=1` elsewhere.
  * @module @deepseek-ai/dsh-client-web/src/keyboard-viewport
  */
 
@@ -54,7 +55,10 @@ function editing(): boolean {
  */
 export function installKeyboardViewportRepair(): () => void {
   if (!isIOS()) return () => {}
-  const diagnose = window.location.search.includes('kbd=1')
+  // An installed home-screen app cannot carry a query parameter, so the
+  // diagnostics bar shows itself there automatically; a Safari reader opts in
+  // with `?kbd=1`.
+  const diagnose = window.location.search.includes('kbd=1') || isStandalone()
   let bar: HTMLDivElement | null = null
   let lastRepair = 'none'
   const render = (): void => {
