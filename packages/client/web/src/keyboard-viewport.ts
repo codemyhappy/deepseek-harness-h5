@@ -174,7 +174,11 @@ export function installKeyboardViewportRepair(): () => void {
   let settledScheduled = false
   const settledRepaint = (): void => {
     settledScheduled = true
-    for (const delay of [250, 700, 1400]) {
+    // Catch the repaint up on the first frame after the dismissal so the page
+    // grows back with the keyboard's slide-away animation instead of jumping a
+    // beat later; two early follow-ups confirm it in case one reflow lags.
+    window.requestAnimationFrame(() => repair('settled'))
+    for (const delay of [120, 300]) {
       window.setTimeout(() => repair('settled'), delay)
     }
   }
