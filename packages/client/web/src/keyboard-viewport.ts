@@ -166,6 +166,27 @@ export function installKeyboardViewportRepair(): () => void {
   }
   const stale = (): boolean =>
     viewportGrewBack() || (window.innerHeight < window.screen.height * STALE_FRACTION && !editing())
+  // The engine can restore the viewport numbers yet leave the percentage-sized
+  // shell unpainted (the blank band), especially when the editor keeps focus
+  // after the dismissal so no blur-gated check runs. Once the keyboard has been
+  // seen open and then closes, force a few reflows so the repaint catches up.
+  let keyboardWasOpen = false
+  let settledScheduled = false
+  const settledRepaint = (): void => {
+    settledScheduled = true
+    for (const delay of [250, 700, 1400]) {
+      window.setTimeout(() => repair('settled'), delay)
+    }
+  }
+  const noteKeyboardCycle = (): void => {
+    if (window.innerHeight < window.screen.height * STALE_FRACTION) {
+      keyboardWasOpen = true
+      settledScheduled = false
+      return
+    }
+    if (keyboardWasOpen && !settledScheduled) settledRepaint()
+    keyboardWasOpen = false
+  }
   // Poll on a fixed cadence once a keyboard may have been shown. iOS standalone
   // can dismiss the keyboard without firing focusout, so a blur-triggered poll
   // alone never wakes; an editing-triggered poll catches the dismissal either way.
@@ -176,6 +197,7 @@ export function installKeyboardViewportRepair(): () => void {
   }
   const pollLoop = (): void => {
     pollTimer = undefined
+    noteKeyboardCycle()
     if (stale()) repair('poll')
     // Keep polling while an editable holds focus or the page still reads stale;
     // once clean and unedited, the keyboard cycle is over and the poll stops.
@@ -191,6 +213,7 @@ export function installKeyboardViewportRepair(): () => void {
     if (!editing()) ensurePoll()
   }
   const onResize = (): void => {
+    noteKeyboardCycle()
     if (!editing() && stale()) repair('resize')
   }
   document.addEventListener('focusin', onFocusIn)
