@@ -6,8 +6,12 @@
  * blank band at the bottom until the next interaction. The repair watches for
  * the dismissal and, when the layout viewport is still keyboard-sized while
  * nothing editable holds focus, forces WebKit to recompute the page geometry.
- * With `?kbd=1` in the URL a fixed bar shows the live viewport numbers so a
- * remote reader can report what the engine actually did.
+ * An installed home-screen app (standalone) delivers the dismissal down a
+ * different path — the focusout may never fire — so the repair also polls from
+ * the moment an editable control takes focus, and it treats a restored visual
+ * viewport as the dismissal signal even when the editor keeps focus. With
+ * `?kbd=1` in the URL a fixed bar shows the live viewport numbers so a remote
+ * reader can report what the engine actually did.
  * @module @deepseek-ai/dsh-client-web/src/keyboard-viewport
  */
 
@@ -17,13 +21,22 @@ const STALE_FRACTION = 0.72
 /** How many milliseconds after a blur the staleness check runs. */
 const CHECK_DELAY_MS = 350
 
-/** How many checks to run before giving up on a dismissal. */
-const CHECK_TRIES = 8
-
 /** Whether the browser runs on an iOS device (iPhone, iPod touch, iPad). */
 function isIOS(): boolean {
   return /iP(hone|od|ad)/.test(navigator.userAgent)
     || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+}
+
+/**
+ * Whether the page runs as an installed home-screen web app (standalone).
+ * iOS delivers soft-keyboard events down a different path there than in the
+ * Safari tab: the dismissal may not fire focusout and the visual viewport can
+ * report stale numbers, so the repair needs its own triggers.
+ * @returns true in standalone display mode.
+ */
+function isStandalone(): boolean {
+  const nav = navigator as Navigator & { standalone?: boolean }
+  return window.matchMedia?.('(display-mode: standalone)').matches === true || nav.standalone === true
 }
 
 /** Whether the active element is an editable text control. */
@@ -54,6 +67,7 @@ export function installKeyboardViewportRepair(): () => void {
       `screen ${String(window.screen.height)}`,
       `doc ${String(document.documentElement.scrollHeight)}`,
       `edit ${editing() ? 'y' : 'n'}`,
+      `sa ${isStandalone() ? 'y' : 'n'}`,
       `repair ${lastRepair}`,
     ].join(' · ')
   }
@@ -76,34 +90,55 @@ export function installKeyboardViewportRepair(): () => void {
     window.scrollTo(window.scrollX, window.scrollY)
     void document.body.offsetHeight
   }
+  // A standalone app has no browser toolbar, so a dismissed keyboard restores
+  // the visual viewport to nearly the full screen; a Safari tab leaves room for
+  // the toolbar. Each mode gets its own "grew back" threshold.
+  const grownBackFraction = isStandalone() ? 0.9 : 0.8
+  // The layout viewport is keyboard-sized while the visual viewport has grown
+  // back: the engine dismissed the keyboard without recomputing the page. This
+  // holds even when the editor keeps focus, which the blur-gated check misses.
+  const viewportGrewBack = (): boolean => {
+    const vv = window.visualViewport
+    return vv !== null && vv !== undefined
+      && vv.height > window.screen.height * grownBackFraction
+      && window.innerHeight < window.screen.height * STALE_FRACTION
+  }
   const stale = (): boolean =>
-    window.innerHeight < window.screen.height * STALE_FRACTION && !editing()
-  // After any blur, poll: the dismissal may leave the layout viewport
-  // keyboard-sized; when it does, force a geometry recomputation.
-  const pollAfterBlur = (): void => {
-    let tries = CHECK_TRIES
-    const step = (): void => {
-      if (!stale()) return
-      repair(`poll${String(CHECK_TRIES - tries)}`)
-      tries -= 1
-      if (tries > 0) window.setTimeout(step, CHECK_DELAY_MS)
-    }
-    window.setTimeout(step, CHECK_DELAY_MS)
+    viewportGrewBack() || (window.innerHeight < window.screen.height * STALE_FRACTION && !editing())
+  // Poll on a fixed cadence once a keyboard may have been shown. iOS standalone
+  // can dismiss the keyboard without firing focusout, so a blur-triggered poll
+  // alone never wakes; an editing-triggered poll catches the dismissal either way.
+  let pollTimer: number | undefined
+  const stopPoll = (): void => {
+    if (pollTimer !== undefined) window.clearTimeout(pollTimer)
+    pollTimer = undefined
+  }
+  const pollLoop = (): void => {
+    pollTimer = undefined
+    if (stale()) repair('poll')
+    // Keep polling while an editable holds focus or the page still reads stale;
+    // once clean and unedited, the keyboard cycle is over and the poll stops.
+    if (editing() || stale()) pollTimer = window.setTimeout(pollLoop, CHECK_DELAY_MS)
+  }
+  const ensurePoll = (): void => {
+    if (pollTimer === undefined) pollLoop()
+  }
+  const onFocusIn = (): void => {
+    if (editing()) ensurePoll()
   }
   const onFocusOut = (): void => {
-    if (editing()) return
-    pollAfterBlur()
+    if (!editing()) ensurePoll()
   }
   const onResize = (): void => {
-    const vv = window.visualViewport
-    if (vv !== null && vv !== undefined && !editing() && stale()) {
-      repair('resize')
-    }
+    if (!editing() && stale()) repair('resize')
   }
+  document.addEventListener('focusin', onFocusIn)
   document.addEventListener('focusout', onFocusOut)
   window.addEventListener('resize', onResize)
   window.visualViewport?.addEventListener('resize', onResize)
   return () => {
+    stopPoll()
+    document.removeEventListener('focusin', onFocusIn)
     document.removeEventListener('focusout', onFocusOut)
     window.removeEventListener('resize', onResize)
     window.visualViewport?.removeEventListener('resize', onResize)
