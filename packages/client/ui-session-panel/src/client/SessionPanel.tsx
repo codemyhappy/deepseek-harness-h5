@@ -247,37 +247,6 @@ export function SessionPanel({
   // events, and the coarse-pointer guard keeps a desktop touch screen from
   // hijacking a drag that a fine pointer also serves.
   const coarsePointer = useMediaQuery('(pointer: coarse)')
-  // TEMP DIAGNOSTIC (remove after iOS verification): expose the guard answers
-  // and live touch counters on the panel element for remote debugging.
-  const diag = useRef({ touchstart: 0, touchmove: 0, touchend: 0, touchcancel: 0 })
-  useEffect(() => {
-    if (!coarsePointer || presentation !== 'overlay') return
-    const el = panel.current
-    if (el === null) return
-    const bump = (key: 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel') => {
-      diag.current[key] += 1
-      const view = el.querySelector('[data-swipe-diag-view]')
-      const text = `swipe diag · start ${diag.current.touchstart} move ${diag.current.touchmove} end ${diag.current.touchend} cancel ${diag.current.touchcancel} · armed ${swipeableRef.current}`
-      el.setAttribute('data-swipe-diag', `${key}:${diag.current[key]} swipeable:${swipeableRef.current}`)
-      if (view !== null) view.textContent = text
-    }
-    const onStart = () => bump('touchstart')
-    const onMove = () => bump('touchmove')
-    const onEnd = () => bump('touchend')
-    const onCancel = () => bump('touchcancel')
-    el.addEventListener('touchstart', onStart, { passive: true, capture: true })
-    el.addEventListener('touchmove', onMove, { passive: true, capture: true })
-    el.addEventListener('touchend', onEnd, { passive: true, capture: true })
-    el.addEventListener('touchcancel', onCancel, { passive: true, capture: true })
-    return () => {
-      el.removeEventListener('touchstart', onStart, { capture: true })
-      el.removeEventListener('touchmove', onMove, { capture: true })
-      el.removeEventListener('touchend', onEnd, { capture: true })
-      el.removeEventListener('touchcancel', onCancel, { capture: true })
-    }
-  }, [coarsePointer, presentation])
-  const swipeableRef = useRef(false)
-  swipeableRef.current = presentation === 'overlay' && coarsePointer
   const panel = useRef<HTMLElement>(null)
   const [expandedSections, setExpandedSections] = useState<Readonly<Record<string, boolean>>>({})
   const setSectionExpanded = useCallback((id: string, next: boolean): void => {
@@ -341,7 +310,6 @@ export function SessionPanel({
           data-session-panel={owner.presentation}
           data-session-panel-motion={motion.phase}
         >
-          {swipeable && <footer data-swipe-diag-view="" style={{ padding: '8px 12px', fontSize: '11px', color: 'var(--dsw-alias-label-tertiary)' }}>swipe diag · waiting for touch</footer>}
           {sections.map((section) => {
             const titleId = `${panelElementId(sessionId)}-${section.id}`
             const items = section.kind === 'activity' ? (itemsByActivity?.get(section.id) ?? EMPTY_ITEMS) : EMPTY_ITEMS
