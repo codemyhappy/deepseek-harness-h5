@@ -14,6 +14,7 @@ import { BootPage } from './boot-page.ts'
 import { mountClient } from './mount.ts'
 import { getStaticModules } from './seed.ts'
 import { installWindowDragRecall } from './window-drag/recall.ts'
+import { installKeyboardViewportRepair } from './keyboard-viewport.ts'
 import './base.css'
 
 /** Module transport hook replaced by jsdom tests. */
@@ -26,6 +27,7 @@ export class AppWebEntry {
   private readonly page: BootPage
   private ctx: Context | undefined
   private stopDragRecall: (() => void) | undefined
+  private stopKeyboardRepair: (() => void) | undefined
   private modules: ClientModuleSystem | undefined
   private manifest!: BootManifest
 
@@ -99,6 +101,9 @@ export class AppWebEntry {
       // know that trap. It installs before the first mount, so the surface the
       // renderer draws is the one the first frame measures.
       this.stopDragRecall = installWindowDragRecall({ document: this.container.ownerDocument })
+      // iOS Safari can keep the page laid out for the open keyboard after an
+      // input method dismisses it; the repair recomputes the viewport geometry.
+      this.stopKeyboardRepair = installKeyboardViewportRepair()
       await mountClient(ctx, this.container)
     } catch (reason) {
       console.error(reason)
@@ -111,6 +116,8 @@ export class AppWebEntry {
   async dispose(): Promise<void> {
     this.stopDragRecall?.()
     this.stopDragRecall = undefined
+    this.stopKeyboardRepair?.()
+    this.stopKeyboardRepair = undefined
     const ctx = this.ctx
     this.ctx = undefined
     try {
