@@ -8,6 +8,25 @@ It is built on an **everything-is-a-plugin** architecture and powered by [Cordis
 
 Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
 
+## About this fork
+
+A personal fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) that keeps the Web UI comfortable on a phone (iOS) when the PC is driven remotely as a workstation.
+
+- `master` mirrors upstream (`deepseek-ai/deepseek-harness`).
+- `dev` (default branch) carries the mobile adaptations below on top of upstream.
+
+### Mobile / iOS adaptations (on `dev`)
+
+- **Swipe navigation**
+  - Right-swipe dismisses the right sidebar and the session panel (overlay form only).
+  - A right-swipe starting away from the left edge is ignored, so normal content scrolling is unaffected.
+  - Left-edge right-swipe opens the collapsed left sidebar drawer; it yields while the right panel is open so one swipe never opens both.
+- **iOS keyboard viewport repair** — after an input method dismisses the soft keyboard, WebKit can leave the page laid out at keyboard height (a blank band at the bottom), notably in an installed home-screen (standalone/PWA) app where the dismissal fires no blur event. The repair polls from focus-in, treats a restored visual viewport as the dismissal signal even when the editor keeps focus, and forces a first-frame repaint so the page grows back smoothly.
+- **Anchor-positioning fallback** — old iOS Safari (<27) lacks CSS Anchor Positioning; portaled popups (menus, model select, context meter, stat dialog) fall back to JS geometry positioning so they stay on screen.
+- **Safe-area & menu positioning** — iPhone safe-area insets and a JS positioning fallback for the model menu.
+- **Composer keyboard behavior** — pressing composer toolbar buttons no longer pops the soft keyboard open.
+- **Dev tooling** — an isolated dev service on port 10001 for verifying source changes without touching the production service.
+
 ## Developer preview
 
 DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**

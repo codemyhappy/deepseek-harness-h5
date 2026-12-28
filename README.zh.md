@@ -8,6 +8,25 @@ DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的�
 
 文档：[https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
 
+## 关于这个 fork
+
+这是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的个人 fork，目的是让网页界面在手机上（iOS）当远程工作站用时也好用。
+
+- `master` 与上游（`deepseek-ai/deepseek-harness`）保持一致。
+- `dev`（默认分支）在上游之上叠加了下面的移动端适配。
+
+### 移动端 / iOS 适配（在 `dev` 上）
+
+- **滑动手势**
+  - 右滑关闭右侧边栏和会话面板（仅 overlay 弹出形态）。
+  - 从非左缘起手的右滑不触发关闭，正常内容滚动不受影响。
+  - 左缘右滑打开收起的左侧栏抽屉；右侧面板开着时让位，一次滑动不会同时开两个。
+- **iOS 键盘视口修复** —— 输入法收起软键盘后，WebKit 可能让页面停在键盘高度（底部留空白），独立模式（主屏幕 PWA）下尤其明显（收起不触发失焦事件）。修复从 focus-in 起巡检，把"视觉视口恢复"当作收起信号（即使输入框仍持焦），并在首帧强制重绘，让页面平滑地长回来。
+- **锚定位兜底** —— 旧 iOS Safari（<27）不支持 CSS Anchor Positioning；portal 弹出层（菜单、模型选择、上下文表、统计弹窗）回退到 JS 几何定位，保证不甩出屏幕。
+- **安全区与菜单定位** —— iPhone 安全区 inset、模型菜单的 JS 定位兜底。
+- **输入框键盘行为** —— 按输入框工具栏按钮不再弹出软键盘。
+- **开发工具** —— 10001 端口的隔离 dev 服务，验证源码改动不动生产服务。
+
 ## 开发者预览
 
 DeepSeek Harness 处于 _开发者预览_ 阶段，正在快速迭代。**未来将出现破坏兼容性的变更。**
