@@ -10,6 +10,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon-dark.svg" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" media="(prefers-color-scheme: light)" />
     <title>DSH Local Build</title>
+    <script>
+      // iOS only: mark the document so the rubber-band (bounce) scrolling can be disabled.
+      if (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        document.documentElement.classList.add('ios-device');
+      }
+    </script>
+    <style>
+      /* Disable iOS rubber-band overscroll; scoped to iOS via the class above. */
+      html.ios-device,
+      html.ios-device body,
+      html.ios-device * {
+        overscroll-behavior: none;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
